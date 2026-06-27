@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wimbledon 2026 – Puljen</title>
+</head>
+<body>
+<!--
+  Wimbledon 2026 &ndash; Gentlemen's Singles
+  Full-bracket predictor: quarter-finals -> semis -> final -> champion.
+  Every round is locked to the picks from the round before, so a pick can
+  never contradict the draw (no semifinalist you didn't have in the QF, etc).
+  Output matches the season pool sheet: QF(8) / SF(4) / Final(2) / Winner(1).
+-->
+<style>
+  :root{
+    --grass:#13502c; --grass-soft:#e7efe7; --purple:#3c1a5b; --paper:#f2efe5;
+    --card:#fff; --brass:#9a7b27; --ink:#1d1c19; --muted:#6c6a61;
+    --line:#d9d4c6; --line-strong:#1d1c19;
+  }
+  *{box-sizing:border-box}
+  .wrap{max-width:780px;margin:0 auto;padding:0 18px 64px;color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--paper)}
+
+  .masthead{text-align:center;padding:30px 0 22px;border-bottom:2px solid var(--line-strong);margin-bottom:8px}
+  .crest{display:inline-block;font-family:Georgia,serif;font-weight:700;letter-spacing:.32em;
+    font-size:11px;text-transform:uppercase;color:var(--grass);border:1.5px solid var(--grass);
+    border-radius:999px;padding:5px 14px;margin-bottom:14px}
+  h1{font-family:Georgia,serif;font-weight:700;margin:0;line-height:1.05;
+    font-size:clamp(28px,6vw,42px);letter-spacing:-.01em}
+  .sub{font-family:Georgia,serif;font-style:italic;color:var(--purple);margin-top:6px;font-size:clamp(15px,3.2vw,18px)}
+  .howto{max-width:580px;margin:16px auto 0;color:var(--muted);font-size:13.5px;line-height:1.5}
+
+  .namebar{display:flex;align-items:center;gap:10px;justify-content:center;margin:22px 0 8px;flex-wrap:wrap}
+  .namebar label{font-size:13px;letter-spacing:.04em;color:var(--muted);text-transform:uppercase}
+  .namebar input{font:inherit;font-size:15px;padding:8px 12px;border:1px solid var(--line);
+    border-radius:6px;background:var(--card);min-width:220px}
+  .namebar input:focus{outline:2px solid var(--grass);outline-offset:1px;border-color:var(--grass)}
+
+  /* Season standings */
+  .standings{background:var(--card);border:1px solid var(--line);border-radius:10px;
+    overflow:hidden;margin:22px 0 6px}
+  .standings-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+    padding:11px 16px;background:var(--purple);color:#fff}
+  .standings-head .t{font-family:Georgia,serif;font-weight:700;font-size:16px}
+  .standings-head .s{font-size:11px;letter-spacing:.12em;text-transform:uppercase;opacity:.82}
+  table.lb{width:100%;border-collapse:collapse;font-size:14.5px}
+  table.lb th,table.lb td{padding:9px 10px;text-align:center;border-bottom:1px solid var(--line)}
+  table.lb th{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);
+    font-weight:700;background:#faf8f2}
+  table.lb th.who,table.lb td.who{text-align:left}
+  table.lb td.who{font-family:Georgia,serif;font-weight:700}
+  table.lb td.tot{font-weight:700;font-variant-numeric:tabular-nums}
+  table.lb td.rk{color:var(--muted);width:26px;font-variant-numeric:tabular-nums}
+  table.lb tr.lead td{background:#fbf6e8}
+  table.lb tr.lead td.who{color:var(--grass)}
+  table.lb tr:last-child td{border-bottom:none}
+  .crown{color:var(--brass)}
+  .standings .note{font-size:11.5px;color:var(--muted);padding:9px 16px;line-height:1.4;background:#faf8f2}
+  .pend{color:var(--muted)}
+
+  /* Entity switcher */
+  .switch{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:22px 0 6px}
+  .seg{font:inherit;font-size:14px;font-weight:600;padding:8px 14px;border-radius:999px;
+    border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+  .seg:hover{border-color:var(--grass)}
+  .seg.on{background:var(--grass);color:#fff;border-color:var(--grass)}
+  .seg.res.on{background:var(--purple);border-color:var(--purple)}
+  .seg:focus-visible{outline:2px solid var(--purple);outline-offset:2px}
+  .editing{text-align:center;color:var(--muted);font-size:13px;margin:0 0 26px}
+  .editing strong{color:var(--ink)}
+  .scoreline{max-width:560px;margin:6px auto 0;text-align:center;font-size:14px;color:var(--grass);
+    background:var(--grass-soft);border-radius:8px;padding:10px 14px;font-weight:600}
+  .scoreline:empty{display:none}
+  .idbar{margin-bottom:2px}
+  .idbar select{width:auto;min-width:150px}
+  .adminbtn{padding:8px 14px}
+  .conn{font-size:11.5px;color:var(--muted);text-align:center;margin:4px 0 18px}
+  .conn b{color:var(--grass)}
+
+  /* Round divider */
+  .round-head{display:flex;align-items:center;gap:14px;margin:34px 2px 16px}
+  .round-head .rn{font-family:Georgia,serif;font-weight:700;font-size:13px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--purple);white-space:nowrap}
+  .round-head .rl{flex:1;height:2px;background:var(--line-strong)}
+  .round-note{color:var(--muted);font-size:12.5px;margin:-8px 2px 14px;line-height:1.45}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:0 0 16px;overflow:hidden}
+  .card-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+    background:var(--grass);color:#fff;padding:10px 16px}
+  .card-head .t{font-family:Georgia,serif;font-weight:700;font-size:16px}
+  .card-head .half{font-size:11px;letter-spacing:.16em;text-transform:uppercase;opacity:.85}
+
+  .slot{padding:13px 16px}
+  .slot + .slot{border-top:1px dashed var(--line)}
+  .slot-label{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--purple);
+    font-weight:700;margin-bottom:7px}
+  .slot-label .rng{color:var(--muted);font-weight:600;letter-spacing:.02em}
+  select{width:100%;font:inherit;font-size:15.5px;padding:11px 12px;border:1px solid var(--line);
+    border-radius:7px;background:var(--card);color:var(--ink);appearance:none;
+    background-image:linear-gradient(45deg,transparent 50%,var(--grass) 50%),
+      linear-gradient(135deg,var(--grass) 50%,transparent 50%);
+    background-position:calc(100% - 18px) 19px,calc(100% - 12px) 19px;
+    background-size:6px 6px,6px 6px;background-repeat:no-repeat;cursor:pointer}
+  select:focus{outline:2px solid var(--grass);outline-offset:1px;border-color:var(--grass)}
+  select.set{border-color:var(--grass);background-color:#fbfdfb}
+  select:disabled{cursor:not-allowed;opacity:.55;background-image:none}
+
+  .matchup{display:flex;align-items:stretch;padding:4px 16px 15px}
+  .bracket{width:18px;flex:0 0 18px;border:2px solid var(--grass);border-left:none;
+    border-radius:0 8px 8px 0;margin:6px 12px 6px 4px}
+  .versus{flex:1;display:flex;align-items:center;justify-content:center;gap:12px;
+    background:var(--grass-soft);border-radius:8px;padding:10px 14px;min-height:46px}
+  .versus .p{font-family:Georgia,serif;font-weight:700;font-size:15.5px;text-align:center;flex:1}
+  .versus .p.empty{color:var(--muted);font-weight:400;font-style:italic}
+  .versus .mid{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--purple)}
+  .seed{color:var(--brass);font-weight:700;font-size:.86em}
+
+  /* Champion */
+  .champ{background:var(--purple);color:#fff;border-radius:10px;padding:18px 16px;text-align:center;margin-top:4px}
+  .champ .lbl{font-size:11px;letter-spacing:.24em;text-transform:uppercase;opacity:.8}
+  .champ select{margin:12px auto 0;max-width:360px;color:var(--ink)}
+  .champ .trophy{font-family:Georgia,serif;font-size:22px;font-weight:700;margin-top:12px;min-height:28px}
+  .champ .trophy.empty{opacity:.6;font-style:italic;font-size:16px;font-weight:400}
+
+  .summary{margin-top:36px;border:2px solid var(--line-strong);border-radius:10px;background:var(--card);overflow:hidden}
+  .summary h2{font-family:Georgia,serif;font-size:18px;margin:0;padding:13px 18px;
+    background:var(--purple);color:#fff;font-weight:700}
+  .summary .body{padding:8px 18px 18px}
+  .grp{margin-top:12px}
+  .grp .gh{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--grass);
+    font-weight:700;border-bottom:1px solid var(--line);padding-bottom:5px;margin-bottom:4px}
+  .row{display:flex;gap:10px;padding:5px 0;font-size:14.5px}
+  .row .n{color:var(--muted);width:20px;flex:0 0 20px;text-align:right;font-variant-numeric:tabular-nums}
+  .row .v{font-family:Georgia,serif}
+  .row .v.empty{color:var(--muted);font-style:italic;font-family:inherit}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+  button{font:inherit;font-size:14.5px;font-weight:600;padding:10px 18px;border-radius:7px;
+    cursor:pointer;border:1.5px solid var(--grass)}
+  .btn-primary{background:var(--grass);color:#fff}.btn-primary:hover{background:#0e3f22}
+  .btn-ghost{background:transparent;color:var(--grass)}.btn-ghost:hover{background:var(--grass-soft)}
+  button:focus-visible{outline:2px solid var(--purple);outline-offset:2px}
+  .copied{color:var(--grass);font-size:13px;font-weight:600;align-self:center;opacity:0;transition:opacity .2s}
+  .copied.show{opacity:1}
+  .foot{text-align:center;color:var(--muted);font-size:12px;margin-top:24px;line-height:1.5}
+
+  @media (max-width:520px){.card-head{flex-direction:column;gap:2px}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header class="masthead">
+    <span class="crest">The Championships &middot; 2026</span>
+    <h1>Bud hele vejen til finalen</h1>
+    <div class="sub">Gentlemen's Singles &middot; Wimbledon</div>
+    <p class="howto">V&aelig;lg dig gennem turneringen, runde for runde. Hvert felt er l&aring;st til
+      lodtr&aelig;kningen og til dine egne valg i runden f&oslash;r &mdash; s&aring; du <strong>kan ikke</strong> komme til at
+      v&aelig;lge to spillere, der m&oslash;des for tidligt, eller en semifinalist du ikke havde i kvartfinalen.</p>
+  </header>
+
+  <section class="standings" aria-label="Saesonstilling">
+    <div class="standings-head"><span class="t">S&aelig;sonstilling</span><span class="s">Efter 2 af 4 Slams</span></div>
+    <table class="lb">
+      <thead><tr>
+        <th class="rk"></th><th class="who">Spiller</th>
+        <th>Miami</th><th>French</th><th>Wimb.</th><th>I alt</th>
+      </tr></thead>
+      <tbody id="lb-body">
+        <tr class="lead"><td class="rk">1</td><td class="who">Morten <span class="crown">&#x1F3C6;</span></td>
+          <td>5</td><td>9</td><td class="pend">&ndash;</td><td class="tot">14</td></tr>
+        <tr><td class="rk">2</td><td class="who">Dennis</td>
+          <td>4</td><td>5</td><td class="pend">&ndash;</td><td class="tot">9</td></tr>
+        <tr><td class="rk">2</td><td class="who">Thore</td>
+          <td>3</td><td>6</td><td class="pend">&ndash;</td><td class="tot">9</td></tr>
+        <tr><td class="rk">4</td><td class="who">Nic</td>
+          <td>4</td><td>4</td><td class="pend">&ndash;</td><td class="tot">8</td></tr>
+      </tbody>
+    </table>
+    <div class="note">Miami og French b&aelig;ret over fra Excel-arket. Wimbledon regnes automatisk ud fra fanen <strong>Faktiske resultater</strong> &middot; 1 point pr. rigtig pr. runde, maks 14 (8+4+2).</div>
+  </section>
+
+  <div class="namebar idbar">
+    <label for="me">Jeg er</label>
+    <select id="me"><option value="">vælg…</option><option>Nic</option><option>Morten</option><option>Dennis</option><option>Thore</option></select>
+    <button class="seg adminbtn" id="adminBtn" type="button">Admin</button>
+  </div>
+  <div class="switch" id="switch" role="tablist" aria-label="Hvem redigerer du">
+    <button class="seg" data-ent="Nic">Nic</button>
+    <button class="seg" data-ent="Morten">Morten</button>
+    <button class="seg" data-ent="Dennis">Dennis</button>
+    <button class="seg" data-ent="Thore">Thore</button>
+    <button class="seg res" data-ent="RESULT">Faktiske resultater</button>
+  </div>
+  <div class="editing" id="editing">Du redigerer: <strong>Nic</strong>s bud</div>
+  <div class="conn" id="conn"></div>
+
+  <!-- QUARTER-FINALS -->
+  <div class="round-head"><span class="rn">Kvartfinaler</span><span class="rl"></span></div>
+  <div class="round-note">V&aelig;lg &eacute;n spiller fra hver af de otte sektioner. Hver sektion er &eacute;n ottendedel af lodtr&aelig;kningen og sender netop &eacute;n spiller i kvartfinalen.</div>
+  <div id="qf-cards"></div>
+
+  <!-- SEMI-FINALS -->
+  <div class="round-head"><span class="rn">Semifinaler</span><span class="rl"></span></div>
+  <div class="round-note">V&aelig;lg vinderen af hver kvartfinale. De fire vindere er dine fire semifinalister.</div>
+  <div id="sf-cards"></div>
+
+  <!-- FINAL -->
+  <div class="round-head"><span class="rn">Finale</span><span class="rl"></span></div>
+  <div class="round-note">V&aelig;lg vinderen af hver semifinale. De to vindere m&oslash;des i finalen.</div>
+  <div id="final-card"></div>
+
+  <!-- CHAMPION -->
+  <div class="round-head"><span class="rn">Vinder</span><span class="rl"></span></div>
+  <div class="champ">
+    <div class="lbl">Hvem l&oslash;fter trof&aelig;et</div>
+    <select id="sel-champ" disabled aria-label="Mesteren"><option value="">&mdash; v&aelig;lg finalisterne f&oslash;rst &mdash;</option></select>
+    <div class="trophy empty" id="trophy">Ikke valgt endnu</div>
+  </div>
+
+  <div class="scoreline" id="scoreline"></div>
+
+  <!-- SUMMARY -->
+  <section class="summary" aria-live="polite">
+    <h2>Dit bud &mdash; klar til arket</h2>
+    <div class="body">
+      <div id="summary-body"></div>
+      <div class="actions">
+        <button class="btn-primary" id="copy">Kopi&eacute;r til arket / gruppechat</button>
+        <button class="btn-ghost" id="clear">Nulstil</button>
+        <span class="copied" id="copied">Kopieret &#10003;</span>
+      </div>
+    </div>
+  </section>
+
+  <p class="foot">Lodtr&aelig;kning opdateret 26. juni 2026 &middot; Format: 8 kvartfinalister, 4 semifinalister, 2 finalister, 1 vinder.</p>
+</div>
+
+<script>
+const EIGHTHS = [
+  { qf:1, half:"\u00D8vre halvdel", anchor:"Sinner",          range:"Nr. 1\u201316",
+    players:["Sinner, Jannik|1","Kecmanovic, Miomir","Borges, Nuno","Boyer, Tristan|Q",
+      "Vukic, Aleksandar","Brooksby, Jenson","Nava, Emilio","Buse, Ignacio|31",
+      "Jodar, Rafael|23","Gill, Felix|W","Shapovalov, Denis","Carreno Busta, Pablo",
+      "Mochizuki, Shintaro|Q","Basing, Max|Q","Quinn, Ethan","Darderi, Luciano|14"]},
+  { qf:1, half:"\u00D8vre halvdel", anchor:"Medvedev",        range:"Nr. 17\u201332",
+    players:["Ruud, Casper|11","Hurkacz, Hubert","Medjedovic, Hamad","Ofner, Sebastian",
+      "Kwon, Soonwoo|Q","Landaluce, Martin","Muller, Alexandre","Paul, Tommy|21",
+      "Nakashima, Brandon|28","Pinnington Jones, Jack|W","Struff, Jan-Lennard","Baez, Sebastian",
+      "Ugo Carabelli, Camilo","Merida, Daniel","Cilic, Marin","Medvedev, Daniil|8"]},
+  { qf:2, half:"\u00D8vre halvdel", anchor:"Auger-Aliassime", range:"Nr. 33\u201348",
+    players:["Auger-Aliassime, Felix|3","Shevchenko, Aleksandr","Walton, Adam","Prizmic, Dino",
+      "Vallejo, Adolfo Daniel","Mejia, Nicolas|Q","Zheng, Michael|Q","Norrie, Cameron|26",
+      "Davidovich Fokina, Alejandro|22","Cerundolo, Juan Manuel","Tirante, Thiago Agustin",
+      "Marozsan, Fabian","Van Assche, Luca","Fucsovics, Marton","Svrcina, Dalibor","Tien, Learner|16"]},
+  { qf:2, half:"\u00D8vre halvdel", anchor:"Djokovic",        range:"Nr. 49\u201364",
+    players:["Rublev, Andrey|12","Safiullin, Roman|Q","Kovacevic, Aleksandar","Van de Zandschulp, Botic",
+      "De Jong, Jesper","Hijikata, Rinky","Bautista Agut, Roberto","Fonseca, Joao|24",
+      "Rinderknech, Arthur|25","Tarvet, Oliver|Q","Trungelliti, Marco","Damm, Martin",
+      "Gaston, Hugo|Q","Tsitsipas, Stefanos","Wu, Yibing","Djokovic, Novak|7"]},
+  { qf:3, half:"Nedre halvdel", anchor:"De Minaur",      range:"Nr. 65\u201380",
+    players:["De Minaur, Alex|5","Burruchaga, Roman Andres","Mannarino, Adrian","Droguet, Titouan",
+      "Bellucci, Mattia","Svajda, Zachary","Majchrzak, Kamil","Tabilo, Alejandro|30",
+      "Khachanov, Karen|19","Harris, Billy|Q","Hanfmann, Yannick","Mpetshi Perricard, Giovanni",
+      "Griekspoor, Tallon","Duckworth, James","Navone, Mariano","Cobolli, Flavio|9"]},
+  { qf:3, half:"Nedre halvdel", anchor:"Shelton",        range:"Nr. 81\u201396",
+    players:["Mensik, Jakub|15","Samuel, Toby|W","Sweeny, Dane|Q","Dimitrov, Grigor|W",
+      "Wawrinka, Stan|W","Berrettini, Matteo","Collignon, Raphael","Fils, Arthur|20",
+      "Humbert, Ugo|27","Bergs, Zizou","Shimabukuro, Sho","Faria, Jaime|Q",
+      "Dzumhur, Damir","Fery, Arthur|W","Virtanen, Otto|Q","Shelton, Ben|4"]},
+  { qf:4, half:"Nedre halvdel", anchor:"Fritz",          range:"Nr. 97\u2013112",
+    players:["Fritz, Taylor|6","Draper, Jack","Kypson, Patrick","McDonald, Mackenzie|Q",
+      "Bonzi, Benjamin","Diallo, Gabriel","Sonego, Lorenzo","Etcheverry, Tomas Martin|29",
+      "Tiafoe, Frances|17","Atmane, Terence","Kopriva, Vit","Choinski, Jan",
+      "Jacquet, Kyrian|Q","Gaubas, Vilius|Q","Kokkinakis, Thanasi","Bublik, Alexander|10"]},
+  { qf:4, half:"Nedre halvdel", anchor:"Zverev",         range:"Nr. 113\u2013128",
+    players:["Lehecka, Jiri|13","Popyrin, Alexei","Molcan, Alex","Altmaier, Daniel",
+      "Michelsen, Alex","Fearnley, Jacob|W","Munar, Jaume","Cerundolo, Francisco|18",
+      "Arnaldi, Matteo|32","Halys, Quentin","Moutet, Corentin","Giron, Marcos",
+      "Royer, Valentin","Wendelken, Harry|W","Blockx, Alexander","Zverev, Alexander|2"]},
+];
+
+// Flatten to global players, gid = eighth*16 + idx
+const P = [];
+EIGHTHS.forEach((e,ei)=> e.players.forEach((raw,i)=>{
+  const [name,tag]=raw.split("|");
+  let suffix="", seed=null;
+  if(tag==="Q") suffix=" (Q)"; else if(tag==="W") suffix=" (W)";
+  else if(tag){ suffix=` [${tag}]`; seed=+tag; }
+  const [sur,first]=name.split(", ");
+  P.push({name,suffix,seed,eighth:ei,display:`${name}${suffix}`,pretty:`${first?first+" ":""}${sur}`,
+          plain:`${first?first+" ":""}${sur}`.trim()});
+}));
+const gid = (e,i)=> e*16+i;
+const prettyHTML = g => P[g].pretty + (P[g].seed?` <span class="seed">[${P[g].seed}]</span>`:"");
+const plainName  = g => P[g].plain + (P[g].seed?` [${P[g].seed}]`:"");
+
+// State
+const qf = new Array(8).fill(null);   // gid per eighth
+const sf = new Array(4).fill(null);   // winner of each QF (semifinalists)
+const fin= new Array(2).fill(null);   // winner of each SF (finalists)
+let champ = null;
+
+// ---- Build QF cards ----
+const qfWrap = document.getElementById('qf-cards');
+for(let q=0;q<4;q++){
+  const a=q*2,b=q*2+1, eA=EIGHTHS[a], eB=EIGHTHS[b];
+  const c=document.createElement('div'); c.className='card';
+  c.innerHTML=`
+    <div class="card-head"><span class="t">Kvartfinale ${q+1}</span><span class="half">${eA.half}</span></div>
+    ${qfSlot(a,eA)}${qfSlot(b,eB)}
+    <div class="matchup"><div class="bracket"></div>
+      <div class="versus"><span class="p empty" id="qfrd-${a}">V\u00E6lg ovenfor</span>
+      <span class="mid">mod</span><span class="p empty" id="qfrd-${b}">V\u00E6lg ovenfor</span></div></div>`;
+  qfWrap.appendChild(c);
+}
+function qfSlot(e,info){
+  const opts=info.players.map((raw,i)=>`<option value="${gid(e,i)}">${P[gid(e,i)].display}</option>`).join("");
+  return `<div class="slot"><div class="slot-label">${info.anchor}-sektionen <span class="rng">\u00B7 ${info.range}</span></div>
+    <select id="qf-${e}" data-e="${e}" aria-label="${info.anchor}-sektionen"><option value="">\u2014 v\u00E6lg spiller \u2014</option>${opts}</select></div>`;
+}
+
+// ---- Build SF cards (2 matches, each = 2 QF winners) ----
+const sfWrap=document.getElementById('sf-cards');
+[["\u00D8vre halvdel",0,1],["Nedre halvdel",2,3]].forEach(([half,m1,m2],si)=>{
+  const c=document.createElement('div'); c.className='card';
+  c.innerHTML=`
+    <div class="card-head"><span class="t">Semifinale ${si+1}</span><span class="half">${half}</span></div>
+    ${sfSlot(m1)}${sfSlot(m2)}
+    <div class="matchup"><div class="bracket"></div>
+      <div class="versus"><span class="p empty" id="sfrd-${m1}">\u2014</span>
+      <span class="mid">mod</span><span class="p empty" id="sfrd-${m2}">\u2014</span></div></div>`;
+  sfWrap.appendChild(c);
+});
+function sfSlot(k){ // k = which QF (0..3); winner becomes semifinalist
+  return `<div class="slot"><div class="slot-label">Vinder af Kvartfinale ${k+1}</div>
+    <select id="sf-${k}" data-k="${k}" disabled aria-label="Vinder af kvartfinale ${k+1}">
+      <option value="">\u2014 v\u00E6lg kvartfinalisterne f\u00F8rst \u2014</option></select></div>`;
+}
+
+// ---- Build Final card (2 SF winners) ----
+const finWrap=document.getElementById('final-card');
+const fc=document.createElement('div'); fc.className='card';
+fc.innerHTML=`
+  <div class="card-head"><span class="t">Finale</span><span class="half">Mesterskabskampen</span></div>
+  <div class="slot"><div class="slot-label">Vinder af Semifinale 1 <span class="rng">\u00B7 \u00F8vre halvdel</span></div>
+    <select id="fin-0" data-h="0" disabled aria-label="Finalist fra \u00F8vre halvdel"><option value="">\u2014 v\u00E6lg semifinalerne f\u00F8rst \u2014</option></select></div>
+  <div class="slot"><div class="slot-label">Vinder af Semifinale 2 <span class="rng">\u00B7 nedre halvdel</span></div>
+    <select id="fin-1" data-h="1" disabled aria-label="Finalist fra nedre halvdel"><option value="">\u2014 v\u00E6lg semifinalerne f\u00F8rst \u2014</option></select></div>
+  <div class="matchup"><div class="bracket"></div>
+    <div class="versus"><span class="p empty" id="finrd-0">\u2014</span>
+    <span class="mid">mod</span><span class="p empty" id="finrd-1">\u2014</span></div></div>`;
+finWrap.appendChild(fc);
+
+// ---- Option builder for dynamic selects ----
+function fillSelect(sel, gids, placeholder){
+  const cur = sel.value;
+  let html = `<option value="">${placeholder}</option>`;
+  gids.forEach(g=>{ if(g!=null) html+=`<option value="${g}">${P[g].display}</option>`; });
+  sel.innerHTML = html;
+  const valid = gids.includes(cur===""?null:+cur);
+  sel.value = (cur!=="" && valid) ? cur : "";
+  sel.disabled = gids.filter(g=>g!=null).length===0;
+  sel.classList.toggle('set', sel.value!=="");
+}
+
+function refresh(){
+  // SF selects depend on QF picks
+  for(let k=0;k<4;k++){
+    const opts=[qf[k*2],qf[k*2+1]];
+    fillSelect(document.getElementById(`sf-${k}`), opts, opts.some(x=>x!=null)?"\u2014 v\u00E6lg vinder \u2014":"\u2014 v\u00E6lg kvartfinalisterne f\u00F8rst \u2014");
+    sf[k] = document.getElementById(`sf-${k}`).value===""?null:+document.getElementById(`sf-${k}`).value;
+  }
+  // Final selects depend on SF picks
+  for(let h=0;h<2;h++){
+    const opts=[sf[h*2],sf[h*2+1]];
+    fillSelect(document.getElementById(`fin-${h}`), opts, opts.some(x=>x!=null)?"\u2014 v\u00E6lg vinder \u2014":"\u2014 v\u00E6lg semifinalerne f\u00F8rst \u2014");
+    fin[h]=document.getElementById(`fin-${h}`).value===""?null:+document.getElementById(`fin-${h}`).value;
+  }
+  // Champion depends on finalists
+  const champSel=document.getElementById('sel-champ');
+  fillSelect(champSel,[fin[0],fin[1]], (fin[0]!=null||fin[1]!=null)?"\u2014 v\u00E6lg mester \u2014":"\u2014 v\u00E6lg finalisterne f\u00F8rst \u2014");
+  champ = champSel.value===""?null:+champSel.value;
+
+  // Readouts
+  for(let i=0;i<8;i++) setRd(`qfrd-${i}`, qf[i]);
+  for(let k=0;k<4;k++) setRd(`sfrd-${k}`, sf[k]);
+  for(let h=0;h<2;h++) setRd(`finrd-${h}`, fin[h]);
+  const tr=document.getElementById('trophy');
+  if(champ!=null){ tr.innerHTML=`\uD83C\uDFC6 ${prettyHTML(champ)}`; tr.classList.remove('empty'); }
+  else { tr.textContent="Ikke valgt endnu"; tr.classList.add('empty'); }
+
+  renderSummary();
+  if(!loading) commit();
+}
+function setRd(id,g){
+  const el=document.getElementById(id); if(!el) return;
+  if(g==null){ el.textContent = id.startsWith('qf')?"V\u00E6lg ovenfor":"\u2014"; el.classList.add('empty'); }
+  else { el.innerHTML=prettyHTML(g); el.classList.remove('empty'); }
+}
+
+// QF change
+document.querySelectorAll('select[data-e]').forEach(sel=>{
+  sel.addEventListener('change',()=>{
+    const e=+sel.dataset.e;
+    qf[e]= sel.value===""?null:+sel.value;
+    sel.classList.toggle('set',sel.value!=="");
+    refresh();
+  });
+});
+// SF / Final / Champion change just re-refresh (values read inside refresh)
+['sf-0','sf-1','sf-2','sf-3','fin-0','fin-1','sel-champ'].forEach(id=>{
+  document.addEventListener('change',ev=>{ if(ev.target && ev.target.id===id) refresh(); });
+});
+
+function renderSummary(){
+  const b=document.getElementById('summary-body');
+  const line=(n,g)=>`<div class="row"><span class="n">${n}</span><span class="v ${g==null?'empty':''}">${g==null?'\u2014':plainName(g)}</span></div>`;
+  let html='<div class="grp"><div class="gh">Kvartfinalister</div>';
+  for(let i=0;i<8;i++) html+=line(i+1,qf[i]); html+='</div>';
+  html+='<div class="grp"><div class="gh">Semifinalister</div>';
+  for(let k=0;k<4;k++) html+=line(k+1,sf[k]); html+='</div>';
+  html+='<div class="grp"><div class="gh">Finalister</div>';
+  for(let h=0;h<2;h++) html+=line(h+1,fin[h]); html+='</div>';
+  html+='<div class="grp"><div class="gh">Vinder</div>'+line('\uD83C\uDFC6',champ)+'</div>';
+  b.innerHTML=html;
+}
+
+document.getElementById('copy').addEventListener('click',()=>{
+  const who = current==='RESULT' ? 'Faktiske resultater' : current;
+  const nm=g=>g==null?"\u2014":plainName(g);
+  let t="\uD83C\uDFBE Wimbledon 2026 \u2013 bud"; if(who) t+=` (${who})`; t+="\n";
+  t+="\nKvartfinaler:"; for(let i=0;i<8;i++) t+=`\n${i+1}. ${nm(qf[i])}`;
+  t+="\n\nSemifinaler:"; for(let k=0;k<4;k++) t+=`\n${k+1}. ${nm(sf[k])}`;
+  t+="\n\nFinale:"; for(let h=0;h<2;h++) t+=`\n${h+1}. ${nm(fin[h])}`;
+  t+=`\n\nVinder: ${nm(champ)}`;
+  const done=()=>{const c=document.getElementById('copied');c.classList.add('show');setTimeout(()=>c.classList.remove('show'),1600);};
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done,()=>fb(t,done));
+  else fb(t,done);
+});
+function fb(t,done){const ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';
+  document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch(e){}document.body.removeChild(ta);done();}
+
+document.getElementById('clear').addEventListener('click',()=>{
+  document.querySelectorAll('select').forEach(s=>{s.value="";s.classList.remove('set');});
+  for(let i=0;i<8;i++) qf[i]=null;
+  refresh();
+});
+
+// ---------- Shared pool over the network ----------
+const ENTITIES=["Nic","Morten","Dennis","Thore","RESULT"];
+const PLAYERS=["Nic","Morten","Dennis","Thore"];
+const HIST={Nic:[4,4],Morten:[5,9],Dennis:[4,5],Thore:[3,6]}; // [Miami, French]
+const allPicks={};
+let current="Nic", loading=false, saveTimer=null, pollStarted=false;
+let me=localStorage.getItem('wim:me')||"";
+let adminKey=localStorage.getItem('wim:admin')||"";
+let poolKey=localStorage.getItem('wim:pool')||"";
+
+function hdrs(){const h={'Content-Type':'application/json'}; if(poolKey)h['X-Pool-Key']=poolKey; return h;}
+async function apiState(){
+  try{ const r=await fetch('api/state',{headers:hdrs()});
+    if(r.status===401){ askPool(); return null; }
+    return await r.json(); }
+  catch(_){ setConn(false); return null; }
+}
+function setConn(ok){
+  const el=document.getElementById('conn'); if(!el) return;
+  el.innerHTML = ok ? 'Forbundet \u00b7 alle bud opdateres live \u00b7 <b>'+(me||'v\u00e6lg hvem du er')+'</b>'
+                    : 'Ingen forbindelse \u2013 pr\u00f8ver igen\u2026';
+}
+function pushSave(){
+  const snap={qf:[...qf],sf:[...sf],fin:[...fin],champ:champ};
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(async()=>{
+    try{
+      if(current==='RESULT'){
+        const r=await fetch('api/results',{method:'POST',headers:hdrs(),body:JSON.stringify(Object.assign({key:adminKey},snap))});
+        if(r.status===403){ alert('Forkert admin-kode.'); }
+      } else {
+        await fetch('api/picks',{method:'POST',headers:hdrs(),body:JSON.stringify(Object.assign({who:current},snap))});
+      }
+    }catch(_){}
+  },350);
+}
+function editable(){
+  if(!current) return false;
+  if(current==='RESULT') return adminKey!=='';
+  return current===me;
+}
+function commit(){
+  if(loading || !editable()) return;
+  allPicks[current]={qf:[...qf],sf:[...sf],fin:[...fin],champ:champ};
+  renderStandings(); updateScoreline(); pushSave();
+}
+function resultsAny(){
+  const r=allPicks.RESULT||{};
+  return (r.qf||[]).some(x=>x!=null)||(r.sf||[]).some(x=>x!=null)||(r.fin||[]).some(x=>x!=null);
+}
+function wimPts(p){
+  const r=allPicks.RESULT||{};
+  const sQF=new Set((r.qf||[]).filter(x=>x!=null));
+  const sSF=new Set((r.sf||[]).filter(x=>x!=null));
+  const sFN=new Set((r.fin||[]).filter(x=>x!=null));
+  const pk=allPicks[p]||{};
+  const a=(pk.qf||[]).filter(x=>x!=null&&sQF.has(x)).length;
+  const b=(pk.sf||[]).filter(x=>x!=null&&sSF.has(x)).length;
+  const c=(pk.fin||[]).filter(x=>x!=null&&sFN.has(x)).length;
+  return {qf:a,sf:b,fn:c,total:a+b+c};
+}
+function renderStandings(){
+  const anyRes=resultsAny();
+  const rows=PLAYERS.map(p=>{ const w=wimPts(p), h=HIST[p]; return {p,mi:h[0],fr:h[1],wim:w.total,total:h[0]+h[1]+w.total}; });
+  rows.sort((x,y)=> y.total-x.total || x.p.localeCompare(y.p));
+  let html="", prevTot=null, prevRank=0;
+  rows.forEach((r,i)=>{
+    let rank=i+1; if(prevTot===r.total) rank=prevRank; else {prevRank=rank; prevTot=r.total;}
+    const lead=rank===1;
+    const crown=lead?' <span class="crown">\uD83C\uDFC6</span>':'';
+    const wcell=anyRes?r.wim:'<span class="pend">\u2013</span>';
+    html+='<tr class="'+(lead?'lead':'')+'"><td class="rk">'+rank+'</td>'+
+      '<td class="who">'+r.p+crown+'</td><td>'+r.mi+'</td><td>'+r.fr+'</td>'+
+      '<td>'+wcell+'</td><td class="tot">'+r.total+'</td></tr>';
+  });
+  document.getElementById('lb-body').innerHTML=html;
+}
+function updateScoreline(){
+  const el=document.getElementById('scoreline'); if(!el) return;
+  if(current==='RESULT' || !resultsAny()){ el.innerHTML=''; return; }
+  const w=wimPts(current);
+  el.innerHTML=current+' \u2013 Wimbledon indtil nu: QF '+w.qf+'/8 \u00B7 SF '+w.sf+'/4 \u00B7 Finale '+w.fn+'/2 \u00B7 <strong>I alt '+w.total+'</strong>';
+}
+function lockUI(){
+  const ro=!editable();
+  document.querySelectorAll('#qf-cards select').forEach(s=>{ if(ro) s.disabled=true; });
+  if(ro) document.querySelectorAll('#sf-cards select,#final-card select,#sel-champ').forEach(s=>s.disabled=true);
+  const clr=document.getElementById('clear'); if(clr) clr.style.display=ro?'none':'';
+}
+function loadEntity(d){
+  d=d||{}; loading=true;
+  const QF=d.qf||[],SF=d.sf||[],FIN=d.fin||[],CH=(d.champ==null?null:d.champ);
+  for(let i=0;i<8;i++){const s=document.getElementById('qf-'+i); s.value=QF[i]!=null?QF[i]:""; s.classList.toggle('set',s.value!==""); qf[i]=QF[i]!=null?QF[i]:null;}
+  refresh();
+  for(let k=0;k<4;k++){const s=document.getElementById('sf-'+k); if(SF[k]!=null) s.value=SF[k];}
+  refresh();
+  for(let h=0;h<2;h++){const s=document.getElementById('fin-'+h); if(FIN[h]!=null) s.value=FIN[h];}
+  refresh();
+  const cs=document.getElementById('sel-champ'); if(CH!=null) cs.value=CH;
+  refresh();
+  loading=false; lockUI(); renderStandings(); updateScoreline();
+}
+function selectEntity(e){
+  current=e;
+  document.querySelectorAll('#switch .seg').forEach(b=>b.classList.toggle('on',b.dataset.ent===e));
+  const cap=document.getElementById('editing'); const ro=!editable();
+  if(e==='RESULT') cap.innerHTML = ro ? 'Faktiske resultater <strong>(l\u00e5st \u2013 tryk Admin)</strong>' : 'Du redigerer: <strong>Faktiske resultater</strong>';
+  else cap.innerHTML = ro ? 'Du ser: <strong>'+e+'</strong>s bud (skrivebeskyttet)' : 'Du redigerer: <strong>dit bud ('+e+')</strong>';
+  loadEntity(allPicks[e]);
+}
+document.querySelectorAll('#switch .seg').forEach(b=>b.addEventListener('click',()=>selectEntity(b.dataset.ent)));
+
+document.getElementById('me').addEventListener('change',e=>{
+  me=e.target.value; localStorage.setItem('wim:me',me); setConn(true);
+  if(me) selectEntity(me); else selectEntity(current);
+});
+document.getElementById('adminBtn').addEventListener('click',()=>{
+  const k=prompt('Admin-kode (for at taste de faktiske resultater):',''); if(k==null) return;
+  adminKey=k; localStorage.setItem('wim:admin',k); selectEntity('RESULT');
+});
+function askPool(){
+  const k=prompt('Adgangskode til puljen:',''); if(k==null) return;
+  poolKey=k; localStorage.setItem('wim:pool',k); init();
+}
+function ingest(st){ for(const p of PLAYERS) allPicks[p]=st.picks[p]||{}; allPicks.RESULT=st.results||{}; }
+async function poll(){
+  const st=await apiState(); if(!st) return; setConn(true);
+  const editingNow=editable();
+  for(const p of PLAYERS){ if(editingNow && current===p) continue; allPicks[p]=st.picks[p]||{}; }
+  if(!(editingNow && current==='RESULT')) allPicks.RESULT=st.results||{};
+  renderStandings(); updateScoreline();
+  if(!editable()){ loading=true; loadEntity(allPicks[current]); loading=false; }
+}
+async function init(){
+  const st=await apiState(); if(!st) return; setConn(true);
+  ingest(st);
+  const meSel=document.getElementById('me'); if(meSel) meSel.value=me;
+  selectEntity(me||"Nic");
+  renderStandings();
+  if(!pollStarted){ pollStarted=true; setInterval(poll,5000); }
+}
+init();
+</script>
+
+</body>
+</html>
