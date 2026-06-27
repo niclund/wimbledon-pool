@@ -532,7 +532,7 @@ function updateScoreline(){
 }
 function lockUI(){
   const ro=!editable();
-  document.querySelectorAll('#qf-cards select').forEach(s=>{ if(ro) s.disabled=true; });
+  document.querySelectorAll('#qf-cards select').forEach(s=>{ s.disabled=ro; });
   if(ro) document.querySelectorAll('#sf-cards select,#final-card select,#sel-champ').forEach(s=>s.disabled=true);
   const clr=document.getElementById('clear'); if(clr) clr.style.display=ro?'none':'';
 }
